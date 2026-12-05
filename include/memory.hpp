@@ -8,7 +8,7 @@ namespace rb {
 			explicit RingMemory(std::size_t bytes);
 			~RingMemory();
 			RingMemory(const RingMemory&) = delete;
-			RingMemory& operator=(const RingMemory&) = delete;
+			RingMemory& operator=(const RingMemory&&) = delete;
 			RingMemory(RingMemory&& other) noexcept;
 			RingMemory& operator=(RingMemory&) = delete;
 
