@@ -1,0 +1,5 @@
+build/
+results/
+*.ptx
+bench_ring
+spsc_cpu
