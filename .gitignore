@@ -1,8 +1,12 @@
-<<<<<<< HEAD
 build/
 results/
 *.ptx
+*.o
+*.a
 bench_ring
 spsc_cpu
-=======
->>>>>>> 8417f35 (Restore .gitignore)
+*.nsys-rep
+*.ncu-rep
+*.sqlite
+.vscode/
+core*
