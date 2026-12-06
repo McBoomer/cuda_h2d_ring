@@ -68,6 +68,8 @@ namespace spsc {
             return mem_.device();
         }
 
+        rb::ControlBlock* control() const noexcept { return cb_; }
+        
         std::uint64_t capa() const noexcept {
             return mask_ + 1;
         }
@@ -170,6 +172,7 @@ namespace spsc {
             T *operator->() const noexcept {
                 return get();
             }
+
         };
 
         using Pusher = Handle<true>;

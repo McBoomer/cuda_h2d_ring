@@ -1,5 +1,8 @@
+<<<<<<< HEAD
 build/
 results/
 *.ptx
 bench_ring
 spsc_cpu
+=======
+>>>>>>> 8417f35 (Restore .gitignore)
