@@ -1,6 +1,0 @@
-/mnt/c/Users/Muadh Khan/Downloads/cpp_learn/cuda_h2d_ring/build/CMakeFiles/ringmem_cuda.dir
-/mnt/c/Users/Muadh Khan/Downloads/cpp_learn/cuda_h2d_ring/build/CMakeFiles/ringmem_host.dir
-/mnt/c/Users/Muadh Khan/Downloads/cpp_learn/cuda_h2d_ring/build/CMakeFiles/bench_ring.dir
-/mnt/c/Users/Muadh Khan/Downloads/cpp_learn/cuda_h2d_ring/build/CMakeFiles/spsc_cpu.dir
-/mnt/c/Users/Muadh Khan/Downloads/cpp_learn/cuda_h2d_ring/build/CMakeFiles/edit_cache.dir
-/mnt/c/Users/Muadh Khan/Downloads/cpp_learn/cuda_h2d_ring/build/CMakeFiles/rebuild_cache.dir
