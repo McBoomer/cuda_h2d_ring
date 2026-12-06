@@ -56,7 +56,7 @@ namespace spsc {
     public:
         explicit Fifo(std::size_t capa)
             : mem_{rb::kSlotsOffset + std::bit_ceil(capa) * sizeof(T)},
-            cb_{new (mem_.host()) rb::ControlBlock{}},
+            cb_{static_cast<rb::ControlBlock*>(mem_.host())},
             ring_{reinterpret_cast<T *>(static_cast<std::byte *>(mem_.host()) +
                                         rb::kSlotsOffset)},
             mask_{std::bit_ceil(capa) - 1} {

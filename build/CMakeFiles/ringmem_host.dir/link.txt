@@ -1,0 +1,2 @@
+/usr/bin/ar qc libringmem_host.a CMakeFiles/ringmem_host.dir/src/memory.cpp.o
+/usr/bin/ranlib libringmem_host.a

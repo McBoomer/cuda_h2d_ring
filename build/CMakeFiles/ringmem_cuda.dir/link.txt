@@ -1,0 +1,2 @@
+/usr/bin/ar qc libringmem_cuda.a CMakeFiles/ringmem_cuda.dir/src/memory.cpp.o
+/usr/bin/ranlib libringmem_cuda.a

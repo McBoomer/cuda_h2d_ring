@@ -1,0 +1,1 @@
+-I"/mnt/c/Users/Muadh Khan/Downloads/cpp_learn/cuda_h2d_ring/include" -isystem "/usr/local/cuda/targets/x86_64-linux/include" -isystem "/usr/local/cuda/targets/x86_64-linux/include/cccl"

@@ -42,7 +42,7 @@ namespace {
     
     void check(cudaError_t e, char const *what) {
         if (e != cudaSuccess) {
-            std::fprintf(stderr, "cuda error: %s\n", what, cudaGetErrorString(e));
+            std::fprintf(stderr, "cuda error: %s: %s\n", what, cudaGetErrorString(e));
             std::exit(1);
         }
     }
@@ -76,7 +76,7 @@ namespace {
 
     [[noreturn]] void fail(rb::ControlBlock *cb, char const *why, std::uint64_t value) {
         rb::host::store_release(cb->p.shutdown, 1);
-        stdd::fprintf(stderr, "fail: %s (%llu)\n", why, static_cast<unsigned long long>(value));
+        std::fprintf(stderr, "fail: %s (%llu)\n", why, static_cast<unsigned long long>(value));
         std::exit(1);
     }
 
@@ -86,7 +86,7 @@ namespace {
 
         auto* const dev = static_cast<std::byte*>(q.device_ptr());
         auto* const devCb = reinterpret_cast<rb::ControlBlock*>(dev);
-        auto* const const devSlots = reinterpret_cast<Item const*>(dev + rb::kSlotOffset);
+        auto const* const devSlots = reinterpret_cast<Item const*>(dev + rb::kSlotsOffset);
 
         cudaStream_t stream;
         check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking), "stream created");
