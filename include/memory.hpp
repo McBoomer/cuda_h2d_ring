@@ -8,9 +8,9 @@ namespace rb {
 			explicit RingMemory(std::size_t bytes);
 			~RingMemory();
 			RingMemory(const RingMemory&) = delete;
-			RingMemory& operator=(const RingMemory&&) = delete;
+			RingMemory& operator=(const RingMemory&) = delete;
 			RingMemory(RingMemory&& other) noexcept;
-			RingMemory& operator=(RingMemory&) = delete;
+			RingMemory& operator=(RingMemory&&) = delete;
 
 			void* host() const { return host_; } // cpu pointer
 			void* device() const { return device_; } // gpu pointer
