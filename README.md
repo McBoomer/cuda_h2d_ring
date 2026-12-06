@@ -1,4 +1,4 @@
-# cuda_h2d_ring
+# `inprogress: cuda_h2d_ring`
 
 the persistent kernel loops millions of times sending a heartbeat every 1024 empty polls as a liveness stat for the host so the host knows the device is not hung when idle.
 
