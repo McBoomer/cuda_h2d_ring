@@ -155,9 +155,9 @@ namespace rb {
         if (lane == 0) device::store_release(cb->c.checksum, sum);
     }
 
-     template <std::size_t Bytes>
-    __global__ void __launch_bounds__(256) verify_batch(Item<Bytes> const* items, std::uint64_t count, std::uint64_t firstSeq,
-                                                         unsigned long long* firstBad, unsigned long long* sum) {
+    template <std::size_t Bytes>
+    __device__ __forceinline__ void verify_items(Item<Bytes> const* items, std::uint64_t count, std::uint64_t firstSeq,
+                                                 unsigned long long* firstBad, unsigned long long* sum) {
         std::uint64_t const i = std::uint64_t(blockIdx.x) * blockDim.x + threadIdx.x;
         std::uint64_t h = 0;
         if (i < count) {
@@ -168,6 +168,18 @@ namespace rb {
         for (int offset = 16; offset > 0; offset >>= 1)
             h += __shfl_xor_sync(kFullMask, h, offset);
         if ((threadIdx.x & 31) == 0) atomicAdd(sum, static_cast<unsigned long long>(h));
+    }
+
+    template <std::size_t Bytes>
+    __global__ void __launch_bounds__(256) verify_batch(Item<Bytes> const* items, std::uint64_t count, std::uint64_t firstSeq,
+                                                         unsigned long long* firstBad, unsigned long long* sum) {
+        verify_items(items, count, firstSeq, firstBad, sum);
+    }
+
+    template <std::size_t Bytes>
+    __global__ void __launch_bounds__(256) verify_batch_hdr(std::uint64_t const* header, Item<Bytes> const* items,
+                                                             unsigned long long* firstBad, unsigned long long* sum) {
+        verify_items(items, header[1], header[0], firstBad, sum);
     }
 
 }
