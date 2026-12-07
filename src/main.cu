@@ -414,37 +414,37 @@ int main(int argc, char** argv) {
     std::printf("%8s %10s %20s %20s %20s %10s %11s %6s\n", "batch", "items", "ring Mit/s (spread)",
                 "copy Mit/s (spread)", "graph Mit/s (spread)", "ring/copy", "ring/graph", "check");
     bool allPass = true;
-        for (std::size_t const b : batches) {
-            if (onlyBatch && b != onlyBatch) continue;
-            std::uint64_t const items = std::min(std::max<std::uint64_t>(std::uint64_t(b) * 50'000, 1'000'000), n);
-            std::vector<double> ringRates;
-            std::vector<double> copyRates;
-            std::vector<double> graphRates;
-            bool ok = true;
-            for (int run = 1; run <= kRuns; ++run) {
-                Result const ring = run_once(items, b, capacity);
-                Result const copy = run_copy_launch(items, b);
-                Result const graph = run_graph(items, b);
-                ringRates.push_back(double(items) / ring.seconds / 1e6);
-                copyRates.push_back(double(items) / copy.seconds / 1e6);
-                graphRates.push_back(double(items) / graph.seconds / 1e6);
-                ok = ok && ring.pass && copy.pass && graph.pass;
-                write_row(csv, "ring", b, run, items, ring);
-                write_row(csv, "copy_launch", b, run, items, copy);
-                write_row(csv, "cuda_graph", b, run, items, graph);
-            }
-            allPass = allPass && ok;
-            auto const spread = [](std::vector<double> const& v, double med) {
-                auto const [lo, hi] = std::minmax_element(v.begin(), v.end());
-                return (*hi - *lo) / med * 100;
-            };
-            double const ringMed = median(ringRates);
-            double const copyMed = median(copyRates);
-            double const graphMed = median(graphRates);
-            std::printf("%8zu %10llu %12.2f (%4.1f%%) %12.2f (%4.1f%%) %12.2f (%4.1f%%) %9.2fx %10.2fx %6s\n", b,
-                        static_cast<unsigned long long>(items), ringMed, spread(ringRates, ringMed), copyMed,
-                        spread(copyRates, copyMed), graphMed, spread(graphRates, graphMed), ringMed / copyMed,
-                        ringMed / graphMed, ok ? "PASS" : "FAIL");
+    for (std::size_t const b : batches) {
+        if (onlyBatch && b != onlyBatch) continue;
+        std::uint64_t const items = std::min(std::max<std::uint64_t>(std::uint64_t(b) * 50'000, 1'000'000), n);
+        std::vector<double> ringRates;
+        std::vector<double> copyRates;
+        std::vector<double> graphRates;
+        bool ok = true;
+        for (int run = 1; run <= kRuns; ++run) {
+            Result const ring = run_once(items, b, capacity);
+            Result const copy = run_copy_launch(items, b);
+            Result const graph = run_graph(items, b);
+            ringRates.push_back(double(items) / ring.seconds / 1e6);
+            copyRates.push_back(double(items) / copy.seconds / 1e6);
+            graphRates.push_back(double(items) / graph.seconds / 1e6);
+            ok = ok && ring.pass && copy.pass && graph.pass;
+            write_row(csv, "ring", b, run, items, ring);
+            write_row(csv, "copy_launch", b, run, items, copy);
+            write_row(csv, "cuda_graph", b, run, items, graph);
+        }
+        allPass = allPass && ok;
+        auto const spread = [](std::vector<double> const& v, double med) {
+            auto const [lo, hi] = std::minmax_element(v.begin(), v.end());
+            return (*hi - *lo) / med * 100;
+        };
+        double const ringMed = median(ringRates);
+        double const copyMed = median(copyRates);
+        double const graphMed = median(graphRates);
+        std::printf("%8zu %10llu %12.2f (%4.1f%%) %12.2f (%4.1f%%) %12.2f (%4.1f%%) %9.2fx %10.2fx %6s\n", b,
+                    static_cast<unsigned long long>(items), ringMed, spread(ringRates, ringMed), copyMed,
+                    spread(copyRates, copyMed), graphMed, spread(graphRates, graphMed), ringMed / copyMed,
+                    ringMed / graphMed, ok ? "PASS" : "FAIL");
     }
 
     std::puts(allPass ? "ALL RUNS: PASS" : "SOME RUNS FAILED");
