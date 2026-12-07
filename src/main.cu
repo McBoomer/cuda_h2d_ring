@@ -17,6 +17,9 @@ clock for profiling
 #include "fifo.hpp"
 #include "kernel.cuh"
 
+#include <chrono>
+#include <climits>
+
 #include <cuda_runtime.h>
 
 #include <algorithm>
@@ -171,6 +174,95 @@ namespace {
         return r;
     }
 
+    /*  launches a kernel once per every batch insde the loop
+        before launching the persistnet kernel and using the ring buffer
+        tihs code generates a baseline throughput  of the operatoin and records
+        everything the ring buffer collects.
+    */
+    Result run_copy_launch(std::uint64_t n, std::size_t batch) {
+        constexpr int kSlots = 4;
+        constexpr unsigned kThreads = 256;
+
+        cudaStream_t stream;
+        check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking), "stream create");
+
+        Item* host[kSlots];
+        Item* dev[kSlots];
+        cudaEvent_t done[kSlots];
+        for (int s = 0; s < kSlots; ++s) {
+            check(cudaMallocHost(&host[s], batch * sizeof(Item)), "pinned staging");
+            check(cudaMalloc(&dev[s], batch * sizeof(Item)), "device batch");
+            check(cudaEventCreateWithFlags(&done[s], cudaEventDisableTiming), "event create");
+        }
+
+        unsigned long long* dBad = nullptr;
+        unsigned long long* dSum = nullptr;
+        check(cudaMalloc(&dBad, sizeof *dBad), "bad alloc");
+        check(cudaMalloc(&dSum, sizeof *dSum), "sum alloc");
+        check(cudaMemset(dBad, 0xFF, sizeof *dBad), "bad init");
+        check(cudaMemset(dSum, 0, sizeof *dSum), "sum init");
+        check(cudaDeviceSynchronize(), "setup");
+
+        std::uint64_t cpuSum = 0;
+        std::uint64_t b = 0;
+
+        auto const start = Clock::now();
+        for (std::uint64_t next = 0; next < n; next += batch, ++b) {
+            int const s = static_cast<int>(b % kSlots);
+            auto const want = std::min<std::uint64_t>(batch, n - next);
+            check(cudaEventSynchronize(done[s]), "slot free");
+            for (std::uint64_t k = 0; k < want; ++k) {
+                host[s][k] = make_item(next + k);
+                cpuSum += rb::item_hash(host[s][k]);
+            }
+            check(cudaMemcpyAsync(dev[s], host[s], want * sizeof(Item), cudaMemcpyHostToDevice, stream), "copy");
+            auto const blocks = static_cast<unsigned>((want + kThreads - 1) / kThreads);
+            rb::verify_batch<kItemBytes><<<blocks, kThreads, 0, stream>>>(dev[s], want, next, dBad, dSum);
+            check(cudaEventRecord(done[s], stream), "event record");
+        }
+        check(cudaStreamSynchronize(stream), "drain");
+        auto const stop = Clock::now();
+        check(cudaGetLastError(), "verify kernel");
+
+        unsigned long long bad = 0;
+        unsigned long long sum = 0;
+        check(cudaMemcpy(&bad, dBad, sizeof bad, cudaMemcpyDeviceToHost), "bad readback");
+        check(cudaMemcpy(&sum, dSum, sizeof sum, cudaMemcpyDeviceToHost), "sum readback");
+
+        for (int s = 0; s < kSlots; ++s) {
+            check(cudaFreeHost(host[s]), "free staging");
+            check(cudaFree(dev[s]), "free device batch");
+            check(cudaEventDestroy(done[s]), "event destroy");
+        }
+        check(cudaFree(dBad), "free bad");
+        check(cudaFree(dSum), "free sum");
+        check(cudaStreamDestroy(stream), "stream destroy");
+
+        Result r{};
+        r.seconds = std::chrono::duration<double>(stop - start).count();
+        r.error = bad == ULLONG_MAX ? 0 : bad;
+        r.head = n;
+        r.gpuSum = sum;
+        r.cpuSum = cpuSum;
+        r.pass = r.error == 0 && r.gpuSum == r.cpuSum;
+        return r;
+    }
+
+    void require_pass(Result const& r, char const* what) {
+        if (r.pass) return;
+        std::fprintf(stderr, "%s FAIL: error=%llu head=%llu gpu=%llx cpu=%llx\n", what,
+                     static_cast<unsigned long long>(r.error), static_cast<unsigned long long>(r.head),
+                     static_cast<unsigned long long>(r.gpuSum), static_cast<unsigned long long>(r.cpuSum));
+        std::exit(1);
+    }
+
+    void write_row(std::ofstream& csv, char const* mode, std::size_t batch, std::uint64_t items, Result const& r) {
+        double const mitems = double(items) / r.seconds / 1e6;
+        double const gbps = double(items) * kItemBytes / r.seconds / 1e9;
+        csv << mode << ',' << batch << ',' << items << ',' << r.seconds << ',' << mitems << ',' << gbps << ','
+            << (r.pass ? "PASS" : "FAIL") << '\n';
+    }
+
 }
 
 int main(int argc, char** argv) {
@@ -195,14 +287,9 @@ int main(int argc, char** argv) {
     check(cudaDriverGetVersion(&driver), "driver version");
     check(cudaRuntimeGetVersion(&runtime), "runtime version");
 
-    Result const smoke = run_once(100'000, 32, capacity);
-    if (!smoke.pass) {
-        std::fprintf(stderr, "smoke test FAIL: error=%llu head=%llu gpu=%llx cpu=%llx\n",
-                     static_cast<unsigned long long>(smoke.error), static_cast<unsigned long long>(smoke.head),
-                     static_cast<unsigned long long>(smoke.gpuSum), static_cast<unsigned long long>(smoke.cpuSum));
-        return 1;
-    }
-    std::puts("SMOKE TEST: PASS");
+    require_pass(run_once(100'000, 32, capacity), "ring smoke test");
+    require_pass(run_copy_launch(100'000, 32), "copy+launch smoke test");
+    std::puts("SMOKE TESTS: PASS");
 
     std::ofstream csv("results/ring_h100.csv");
     if (!csv) {
@@ -219,21 +306,27 @@ int main(int argc, char** argv) {
                   "# date: %s\n"
                   "# gpu: %s (sm_%d%d)\n"
                   "# driver: %d, runtime: %d\n"
-                  "# item: %zu bytes, items/run: %llu, capacity: %llu slots\n",
+                  "# item: %zu bytes, max items/run: %llu, ring capacity: %llu slots\n"
+                  "# copy_launch: 4 pinned staging slots, cudaMemcpyAsync + verify kernel per batch\n",
                   stamp, prop.name, prop.major, prop.minor, driver, runtime, kItemBytes,
                   static_cast<unsigned long long>(n), static_cast<unsigned long long>(capacity));
     std::fputs(header, stdout);
-    csv << header << "batch,items,seconds,mitems_per_sec,gb_per_sec,pass\n";
+    csv << header << "mode,batch,items,seconds,mitems_per_sec,gb_per_sec,pass\n";
 
-    std::printf("%8s %12s %12s %8s\n", "batch", "Mitems/s", "GB/s", "check");
+    std::printf("%8s %10s %12s %12s %10s %6s\n", "batch", "items", "ring Mit/s", "copy Mit/s", "ring/copy", "check");
     bool allPass = true;
     for (std::size_t const b : batches) {
-        Result const r = run_once(n, b, capacity);
-        double const mitems = double(n) / r.seconds / 1e6;
-        double const gbps = double(n) * kItemBytes / r.seconds / 1e9;
-        allPass = allPass && r.pass;
-        std::printf("%8zu %12.2f %12.3f %8s\n", b, mitems, gbps, r.pass ? "PASS" : "FAIL");
-        csv << b << ',' << n << ',' << r.seconds << ',' << mitems << ',' << gbps << ',' << (r.pass ? "PASS" : "FAIL") << '\n';
+        std::uint64_t const items = std::clamp<std::uint64_t>(std::uint64_t(b) * 50'000, 1'000'000, n);
+        Result const ring = run_once(items, b, capacity);
+        Result const copy = run_copy_launch(items, b);
+        double const ringRate = double(items) / ring.seconds / 1e6;
+        double const copyRate = double(items) / copy.seconds / 1e6;
+        bool const ok = ring.pass && copy.pass;
+        allPass = allPass && ok;
+        std::printf("%8zu %10llu %12.2f %12.2f %9.2fx %6s\n", b, static_cast<unsigned long long>(items),
+                    ringRate, copyRate, ringRate / copyRate, ok ? "PASS" : "FAIL");
+        write_row(csv, "ring", b, items, ring);
+        write_row(csv, "copy_launch", b, items, copy);
     }
 
     std::puts(allPass ? "ALL RUNS: PASS" : "SOME RUNS FAILED");

@@ -74,8 +74,12 @@ already makes everything the cpu wrote before its release visible
 
 namespace rb {
 
-    inline constexpr unsigned kFullMask = 0xffffffffu;
-    inline constexpr std::uint64_t kHashMul = 0x9E3779B97F4A7C15ull;
+    inline constexpr unsigned kFullMask = 0xffffffffu; // all 32 bits = 1
+    inline constexpr std::uint64_t kHashMul = 0x9E3779B97F4A7C15ull; // fib for hashing
+    //cpp modulo is slow because integer division is one of the slowest arithmetic operations
+    // so you use other things like a bitwise and or a fibonacci constant to multiply the
+    // element by to find its place
+
 
     // host device compiles one function for both cpu and gpu so both calculate matching checksums
     template<std::size_t Bytes>
@@ -115,7 +119,7 @@ namespace rb {
                     if (tail == head) break;
                     continue;
                 }
-
+                // send heartbeat if empty poll then sleep until next check
                 if (lane == 0 && (++idle & 1023) == 0) device::store_relaxed(cb->c.heartbeat, idle >> 10);
                 __nanosleep(100);
                 continue;
@@ -149,6 +153,21 @@ namespace rb {
         for (int offset = 16; offset > 0; offset >>= 1)
             sum += __shfl_xor_sync(kFullMask, sum, offset);
         if (lane == 0) device::store_release(cb->c.checksum, sum);
+    }
+
+     template <std::size_t Bytes>
+    __global__ void __launch_bounds__(256) verify_batch(Item<Bytes> const* items, std::uint64_t count, std::uint64_t firstSeq,
+                                                         unsigned long long* firstBad, unsigned long long* sum) {
+        std::uint64_t const i = std::uint64_t(blockIdx.x) * blockDim.x + threadIdx.x;
+        std::uint64_t h = 0;
+        if (i < count) {
+            Item<Bytes> const local = items[i];
+            if (local.seq != firstSeq + i) atomicMin(firstBad, static_cast<unsigned long long>(firstSeq + i + 1));
+            h = item_hash(local);
+        }
+        for (int offset = 16; offset > 0; offset >>= 1)
+            h += __shfl_xor_sync(kFullMask, h, offset);
+        if ((threadIdx.x & 31) == 0) atomicAdd(sum, static_cast<unsigned long long>(h));
     }
 
 }
