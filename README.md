@@ -1,10 +1,10 @@
 # cuda_h2d_ring
 
-a lock-free queue for sending work from the cpu to the gpu over pcie. instead of copying each batch over and launching a kernel for it, i launch one kernel that never exits and have it read a ring buffer straight out of pinned host memory.
+a lock-free queue for getting work from the cpu to the gpu over pcie. normally, you'd copy each batch over and launch a kernel to process it. here, i take a different approach: launch one kernel that stays running and reads directly from a ring buffer in pinned host memory.
 
-on an h100 (pcie gen5) that ends up **50× faster than `cudaMemcpyAsync` + a kernel launch** and **41× faster than cuda graphs** for tiny batches. every one of the 90 benchmark runs passed the checksum check.
+on an h100 (pcie gen5), this ends up **50× faster than `cudaMemcpyAsync` + a kernel launch** and **41× faster than cuda graphs** for tiny batches. all 90 benchmark runs passed the checksum check.
 
-full write-up is on [muadhkhan.dev](https://www.muadhkhan.dev/)
+full write-up: [muadhkhan.dev](https://www.muadhkhan.dev/)
 
 <p align="center"><img src="readme-assets/architecture.svg" alt="the cpu writes into a ring in pinned host memory and one gpu warp reads it across pcie" width="100%"></p>
 
@@ -23,13 +23,17 @@ million items per second, median of 5 runs, 64-byte items.
 
 <p align="center"><img src="readme-assets/throughput_vs_batch.svg" alt="the ring stays flat around 9.4m items/s while both baselines climb past it after about 128 items" width="100%"></p>
 
-the ring doesn't get faster with bigger batches, and that's expected. it's limited by latency: every poll-and-read round trip across pcie costs about 3.4 µs, so it sits at ~9.4m items/s no matter what. the baselines pay a fixed launch cost every batch, so they get crushed on small batches and pull ahead on big ones. the crossover is around 128 items per batch, so past that you should just use bulk copies.
+one thing worth pointing out is that the ring doesn't get faster as the batch size increases. that's expected. it's limited by latency, with each poll-and-read round trip over pcie taking about 3.4 µs. this keeps throughput around 9.4m items/s regardless of batch size.
+
+the other two approaches have more overhead per batch, especially with small batches. as the batches get larger, that overhead matters less and they eventually pull ahead. the crossover is around 128 items, so for larger batches, regular bulk copies are still the better option.
 
 ### where the baseline time actually goes (batch 8)
 
 <p align="center"><img src="readme-assets/batch8_breakdown.svg" alt="at batch 8 the gpu sits idle for 49% of each copy + launch batch and 34% of each cuda graph batch" width="100%"></p>
 
-i traced it with nsight systems. the copy (1.19 µs) and the verify kernel (1.64–1.82 µs) are both quick. the rest of each batch is just the gpu waiting on launch overhead. the baselines made **28,125 kernel launches**. the ring made **2**.
+i used nsight systems to break down where the time was going. the actual copy (1.19 µs) and verify kernel (1.64–1.82 µs) are both pretty quick. most of the remaining time is spent waiting on kernel launch overhead.
+
+the baselines ended up making **28,125 kernel launches**, while the ring only needed **2**.
 
 <details>
 <summary>raw h100 output</summary>
@@ -39,16 +43,16 @@ i traced it with nsight systems. the copy (1.19 µs) and the verify kernel (1.64
 
 ## how it works
 
-- **the ring lives in cpu ram.** it's allocated with `cudaHostAlloc` + `cudaHostAllocMapped`, so it's pinned and the gpu can see it. pinned means the os can't move it, so the gpu always reads the same physical address over pcie for the whole run.
-- **one warp that never exits.** `consume<<<1, 32>>>` gets launched once. lane 0 checks `tail`, shares it with the other lanes using `__shfl_sync`, and then all 32 lanes grab up to 32 slots at once. if any item has the wrong sequence number, `__ballot_sync` catches it.
-- **every counter has one writer.** the cpu only writes `tail` and `shutdown`. the gpu only writes `head`, `heartbeat`, `error` and `checksum`. that way nothing ever needs an atomic read-modify-write across pcie (the h100's host link doesn't support those natively anyway). each side's counters get their own 128-byte line so they don't fight over cache lines.
-- **acquire/release at system scope.** both sides use `atomic_ref` (`std::` on the cpu, `cuda::` with `thread_scope_system` on the gpu). i checked the generated ptx to make sure it actually emits `ld.acquire.sys` on `tail` and `st.release.sys` on `head` ([docs/ptx_ordering.md](docs/ptx_ordering.md)).
+- **the ring lives in cpu ram.** it's allocated using `cudaHostAlloc` + `cudaHostAllocMapped`, which pins the memory and makes it accessible to the gpu. since the os can't move pinned memory, the gpu can keep reading from the same physical addresses over pcie throughout the run.
+- **one warp that never exits.** `consume<<<1, 32>>>` is launched once and stays running. lane 0 checks `tail` and shares it with the other lanes using `__shfl_sync`. all 32 lanes can then read up to 32 slots at a time. `__ballot_sync` catches any items with an incorrect sequence number.
+- **every counter has one writer.** the cpu only writes `tail` and `shutdown`. the gpu only writes `head`, `heartbeat`, `error` and `checksum`. this avoids needing atomic read-modify-write operations across pcie, which the h100's host link doesn't natively support anyway. each side's counters also get their own 128-byte cache line to avoid fighting over the same line.
+- **acquire/release at system scope.** both sides use `atomic_ref` (`std::` on the cpu, `cuda::` with `thread_scope_system` on the gpu). i also checked the generated ptx to confirm that `tail` uses `ld.acquire.sys` and `head` uses `st.release.sys` ([docs/ptx_ordering.md](docs/ptx_ordering.md)).
 
 ## how i measured it
 
-- two baselines: **copy + launch** (`cudaMemcpyAsync` + a verify kernel, 4 pinned staging slots) and **cuda graph** (one captured copy + verify graph per slot, replayed every batch).
-- batch sizes 1 to 2048, 5 runs each, median reported. the timer stops when the gpu's `head` hits n.
-- every run gets checked: each item's sequence number, plus an end-to-end hash compared against the cpu's. there's also a watchdog that fails the run if the gpu stalls for 2 seconds.
+- two baselines: **copy + launch** (`cudaMemcpyAsync` + a verify kernel, using 4 pinned staging slots) and **cuda graph** (one captured copy + verify graph per slot, replayed every batch).
+- batch sizes from 1 to 2048, with 5 runs each. results use the median. the timer stops when the gpu's `head` reaches n.
+- every run is checked for correctness. each item's sequence number is verified, and an end-to-end hash is compared against the cpu's result. a watchdog also fails the run if the gpu stalls for 2 seconds.
 - hardware: h100 80gb hbm3 sxm, pcie gen5 x16, xeon 8468 (8 cores, kvm vm), driver 580.196.07, cuda 13.0.
 
 ## run it yourself
@@ -61,10 +65,10 @@ python3 scripts/plot_results.py  # makes the charts from results-h100/
 
 ## limitations
 
-- one producer, one consumer, one gpu.
-- pcie round-trip latency caps throughput (~0.6 gb/s), so big batches should still use bulk copies.
-- nsight compute can't profile a kernel that never exits, so gpu-side analysis comes from nsight systems and the ptx.
-- next up: porting it to amd mi300x with hip (64-lane wavefronts, coherent vs non-coherent host memory).
+- one producer, one consumer and one gpu.
+- pcie round-trip latency caps throughput at around 0.6 gb/s, so bulk copies are still preferable for larger batches.
+- nsight compute can't profile a kernel that never exits, so gpu-side analysis comes from nsight systems and the generated ptx.
+- next up: porting it to amd mi300x with hip, looking at 64-lane wavefronts and coherent vs non-coherent host memory.
 
 ## layout
 
