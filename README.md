@@ -2,6 +2,8 @@
 
 a lock-free queue for sending work from the cpu to the gpu over pcie. instead of copying each batch over and launching a kernel for it, i launch one kernel that never exits and have it read a ring buffer straight out of pinned host memory.
 
+<iframe src="https://www.linkedin.com/embed/feed/update/urn:li:share:7535929574602432513?collapsed=1" height="559" width="504" frameborder="0" allowfullscreen="" title="Embedded post"></iframe>
+
 on an h100 (pcie gen5) that ends up **50× faster than `cudaMemcpyAsync` + a kernel launch** and **41× faster than cuda graphs** for tiny batches. every one of the 90 benchmark runs passed the checksum check.
 
 full write-up is on [muadhkhan.dev](https://www.muadhkhan.dev/)
