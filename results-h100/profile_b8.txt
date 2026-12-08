@@ -1,0 +1,121 @@
+root@ab5a1c51cb1b:~/cuda_h2d_ring# nsys profile --trace=cuda,osrt --force-overwrite=true -o results/timeline_b8 ./build/bench_ring 200000 8 1
+nsys stats --report cuda_api_sum,cuda_gpu_kern_sum results/timeline_b8.nsys-rep
+Collecting data...
+SMOKE TESTS: PASS
+# date: 2026-12-08 01:56:47
+# gpu: NVIDIA H100 80GB HBM3 (sm_90)
+# driver: 13000, runtime: 13000
+# item: 64 bytes, max items/run: 200000, ring capacity: 65536 slots
+# copy_launch: 4 pinned staging slots, cudaMemcpyAsync + verify kernel per batch
+# cuda_graph: 4 pinned staging slots, one captured copy + verify graph per slot, replayed per batch
+# runs: 1 per config, table shows median and (max - min) / median spread
+   batch      items  ring Mit/s (spread)  copy Mit/s (spread) graph Mit/s (spread)  ring/copy  ring/graph  check
+       8     200000         9.16 ( 0.0%)         0.92 ( 0.0%)         1.18 ( 0.0%)      9.93x       7.73x   PASS
+ALL RUNS: PASS
+Generating '/tmp/nsys-report-3174.qdstrm'
+[1/1] [========================100%] timeline_b8.nsys-rep
+Generated:
+        /root/cuda_h2d_ring/results/timeline_b8.nsys-rep
+Generating SQLite file results/timeline_b8.sqlite from results/timeline_b8.nsys-rep
+Processing [results/timeline_b8.sqlite] with [/opt/nvidia/nsight-systems/2025.3.2/host-linux-x64/reports/cuda_api_sum.py]...
+
+ ** CUDA API Summary (cuda_api_sum):
+
+ Time (%)  Total Time (ns)  Num Calls  Avg (ns)  Med (ns)  Min (ns)  Max (ns)  StdDev (ns)               Name
+ --------  ---------------  ---------  --------  --------  --------  --------  -----------  ------------------------------
+     28.4        118404437      56250    2105.0    1715.0      1579     28488       1701.8  cudaEventSynchronize
+     25.9        108085293      28125    3843.0    3672.0      3301    266817       1748.0  cudaGraphLaunch_v10000
+     23.2         96619920      28135    3434.2    3302.0       742    116815       1060.1  cudaLaunchKernel
+     13.3         55524925      28133    1973.7    1889.0       581     96075        966.9  cudaMemcpyAsync
+      6.2         26042863      56250     463.0     449.0       415     20062        185.4  cudaEventRecord
+      1.3          5623958         18  312442.1    5341.5      2035   1619996     507826.7  cudaHostAlloc
+      0.6          2492344         18  138463.6    9909.5      2313    513504     198108.6  cudaFreeHost
+      0.5          2278766      28135      81.0      81.0        69      6017         61.8  cuKernelGetName
+      0.1           367078         24   15294.9    2993.0      1500    106935      28933.6  cudaMalloc
+      0.1           366046         24   15251.9    4394.5      1657     80640      25249.4  cudaFree
+      0.0           182907          8   22863.4   15454.5     11235     52975      17071.4  cudaGraphInstantiate_v12000
+      0.0           176048          6   29341.3   10992.0      7050    124295      46580.2  cudaStreamCreateWithFlags
+      0.0           155167          6   25861.2   10240.0      8266     62642      25828.9  cudaStreamSynchronize
+      0.0           154105          8   19263.1   17321.5     10242     35253       9442.5  cudaMemcpy
+      0.0            93972          8   11746.5    7698.5      6205     30254       8861.2  cudaGraphExecDestroy_v10000
+      0.0            87484          1   87484.0   87484.0     87484     87484          0.0  cuLibraryLoadData
+      0.0            64540          6   10756.7    8030.0      4021     21311       7086.9  cudaStreamDestroy
+      0.0            50870          8    6358.8    4475.0      2047     12624       4848.8  cudaMemset
+      0.0            34662          4    8665.5    8027.5      7538     11069       1619.0  cudaDeviceSynchronize
+      0.0            26045          8    3255.6    1398.0       981      9237       3369.5  cudaStreamBeginCapture_v10000
+      0.0            14781         16     923.8     461.0       297      2609        837.2  cudaEventCreateWithFlags
+      0.0            12768          8    1596.0     793.5       558      4560       1650.8  cudaGraphDestroy_v10000
+      0.0            11638         16     727.4     532.0       232      1841        531.1  cudaEventDestroy
+      0.0             6368          8     796.0     419.0       280      2410        800.7  cudaStreamEndCapture_v10000
+      0.0             2655          3     885.0    1040.0       313      1302        512.4  cuLibraryGetKernel
+      0.0             1095          1    1095.0    1095.0      1095      1095          0.0  cuModuleGetLoadingMode
+      0.0              291          1     291.0     291.0       291       291          0.0  cudaGetDeviceProperties_v12000
+
+Processing [results/timeline_b8.sqlite] with [/opt/nvidia/nsight-systems/2025.3.2/host-linux-x64/reports/cuda_gpu_kern_sum.py]...
+
+ ** CUDA GPU Kernel Summary (cuda_gpu_kern_sum):
+
+ Time (%)  Total Time (ns)  Instances   Avg (ns)    Med (ns)   Min (ns)  Max (ns)  StdDev (ns)                                                  Name
+ --------  ---------------  ---------  ----------  ----------  --------  --------  -----------  ----------------------------------------------------------------------------------------------------
+     55.0         46507664      28125      1653.6      1632.0      1600      1952         71.7  void rb::verify_batch<(unsigned long)64>(const rb::Item<T1> *, unsigned long, unsigned long, unsign…
+     45.0         38023095          2  19011547.5  19011547.5  13641398  24381697    7594538.3  void rb::consume<(unsigned long)64>(rb::ControlBlock *, const rb::Item<T1> *, unsigned long)
+
+root@ab5a1c51cb1b:~/cuda_h2d_ring# nsys stats --report cuda_api_sum results/timeline_b8.nsys-rep | head -20
+
+NOTICE: Existing SQLite export found: results/timeline_b8.sqlite
+        It is assumed file was previously exported from: results/timeline_b8.nsys-rep
+        Consider using --force-export=true if needed.
+
+Processing [results/timeline_b8.sqlite] with [/opt/nvidia/nsight-systems/2025.3.2/host-linux-x64/reports/cuda_api_sum.py]...
+
+ ** CUDA API Summary (cuda_api_sum):
+
+ Time (%)  Total Time (ns)  Num Calls  Avg (ns)  Med (ns)  Min (ns)  Max (ns)  StdDev (ns)               Name
+ --------  ---------------  ---------  --------  --------  --------  --------  -----------  ------------------------------
+     28.4        118404437      56250    2105.0    1715.0      1579     28488       1701.8  cudaEventSynchronize
+     25.9        108085293      28125    3843.0    3672.0      3301    266817       1748.0  cudaGraphLaunch_v10000
+     23.2         96619920      28135    3434.2    3302.0       742    116815       1060.1  cudaLaunchKernel
+     13.3         55524925      28133    1973.7    1889.0       581     96075        966.9  cudaMemcpyAsync
+      6.2         26042863      56250     463.0     449.0       415     20062        185.4  cudaEventRecord
+      1.3          5623958         18  312442.1    5341.5      2035   1619996     507826.7  cudaHostAlloc
+      0.6          2492344         18  138463.6    9909.5      2313    513504     198108.6  cudaFreeHost
+      0.5          2278766      28135      81.0      81.0        69      6017         61.8  cuKernelGetName
+      0.1           367078         24   15294.9    2993.0      1500    106935      28933.6  cudaMalloc
+root@ab5a1c51cb1b:~/cuda_h2d_ring# nsys profile --trace=cuda,osrt --cuda-graph-trace=node --force-overwrite=true -o results/timeline_b8_nodes ./build/bench_ring 200000 8 1
+nsys stats --report cuda_gpu_kern_sum,cuda_gpu_mem_time_sum results/timeline_b8_nodes.nsys-rep
+Collecting data...
+SMOKE TESTS: PASS
+# date: 2026-12-08 01:57:35
+# gpu: NVIDIA H100 80GB HBM3 (sm_90)
+# driver: 13000, runtime: 13000
+# item: 64 bytes, max items/run: 200000, ring capacity: 65536 slots
+# copy_launch: 4 pinned staging slots, cudaMemcpyAsync + verify kernel per batch
+# cuda_graph: 4 pinned staging slots, one captured copy + verify graph per slot, replayed per batch
+# runs: 1 per config, table shows median and (max - min) / median spread
+   batch      items  ring Mit/s (spread)  copy Mit/s (spread) graph Mit/s (spread)  ring/copy  ring/graph  check
+       8     200000         9.19 ( 0.0%)         0.93 ( 0.0%)         1.14 ( 0.0%)      9.91x       8.05x   PASS
+ALL RUNS: PASS
+Generating '/tmp/nsys-report-62c4.qdstrm'
+[1/1] [========================100%] timeline_b8_nodes.nsys-rep
+Generated:
+        /root/cuda_h2d_ring/results/timeline_b8_nodes.nsys-rep
+Generating SQLite file results/timeline_b8_nodes.sqlite from results/timeline_b8_nodes.nsys-rep
+Processing [results/timeline_b8_nodes.sqlite] with [/opt/nvidia/nsight-systems/2025.3.2/host-linux-x64/reports/cuda_gpu_kern_sum.py]...
+
+ ** CUDA GPU Kernel Summary (cuda_gpu_kern_sum):
+
+ Time (%)  Total Time (ns)  Instances   Avg (ns)    Med (ns)   Min (ns)  Max (ns)  StdDev (ns)                                                  Name
+ --------  ---------------  ---------  ----------  ----------  --------  --------  -----------  ----------------------------------------------------------------------------------------------------
+     37.9         51259332      28125      1822.6      1824.0      1632      2208        104.5  void rb::verify_batch_hdr<(unsigned long)64>(const unsigned long *, const rb::Item<T1> *, unsigned …
+     34.2         46224786      28125      1643.5      1632.0      1600      2016         72.6  void rb::verify_batch<(unsigned long)64>(const rb::Item<T1> *, unsigned long, unsigned long, unsign…
+     27.9         37722233          2  18861116.5  18861116.5  13412183  24310050    7705955.7  void rb::consume<(unsigned long)64>(rb::ControlBlock *, const rb::Item<T1> *, unsigned long)
+
+Processing [results/timeline_b8_nodes.sqlite] with [/opt/nvidia/nsight-systems/2025.3.2/host-linux-x64/reports/cuda_gpu_mem_time_sum.py]...
+
+ ** CUDA GPU MemOps Summary (by Time) (cuda_gpu_mem_time_sum):
+
+ Time (%)  Total Time (ns)  Count  Avg (ns)  Med (ns)  Min (ns)  Max (ns)  StdDev (ns)           Operation
+ --------  ---------------  -----  --------  --------  --------  --------  -----------  ----------------------------
+    100.0         66663102  56250    1185.1    1088.0       736      4352        421.3  [CUDA memcpy Host-to-Device]
+      0.0            12288      8    1536.0    1504.0      1376      1824        144.1  [CUDA memcpy Device-to-Host]
+      0.0             7488      8     936.0     864.0       704      1440        231.2  [CUDA memset]

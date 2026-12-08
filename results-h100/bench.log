@@ -1,0 +1,16 @@
+SMOKE TESTS: PASS
+# date: 2026-12-08 01:50:43
+# gpu: NVIDIA H100 80GB HBM3 (sm_90)
+# driver: 13000, runtime: 13000
+# item: 64 bytes, max items/run: 20000000, ring capacity: 65536 slots
+# copy_launch: 4 pinned staging slots, cudaMemcpyAsync + verify kernel per batch
+# cuda_graph: 4 pinned staging slots, one captured copy + verify graph per slot, replayed per batch
+# runs: 5 per config, table shows median and (max - min) / median spread
+   batch      items  ring Mit/s (spread)  copy Mit/s (spread) graph Mit/s (spread)  ring/copy  ring/graph  check
+       1    1000000         9.45 ( 4.1%)         0.19 ( 0.9%)         0.23 ( 3.0%)     50.52x      41.28x   PASS
+       8    1000000         9.18 ( 5.2%)         1.45 ( 0.6%)         1.75 ( 3.9%)      6.35x       5.25x   PASS
+      32    1600000         9.41 ( 4.3%)         3.42 ( 6.8%)         2.01 ( 3.4%)      2.75x       4.69x   PASS
+     128    6400000         9.46 ( 4.7%)        12.20 ( 7.6%)         9.05 (16.3%)      0.78x       1.05x   PASS
+     512   20000000         9.46 ( 4.6%)        24.31 ( 0.7%)        31.63 ( 1.6%)      0.39x       0.30x   PASS
+    2048   20000000         9.19 ( 7.5%)        37.99 ( 1.0%)        39.39 ( 1.2%)      0.24x       0.23x   PASS
+ALL RUNS: PASS
